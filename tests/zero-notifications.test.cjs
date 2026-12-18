@@ -45,3 +45,14 @@ test("authenticated notify endpoint, single pinned owner, dedup and next report"
   assert.equal((await sendZeroNotification({DB:db},opts)).status,"recipient_not_authorized");
   sql.close();
 });
+
+test("pilot stage and crypto receipt changes trigger alerts; anonymous counts alone do not",async()=>{
+ const {zeroFingerprint}=await import("../src/zero-notifications.js");
+ const {formatZero}=await import("../src/zero-status.js");
+ const a=fixture();a.pilots=[{slug:"csv-inspector",state:"testing",anonymous_uses:1,price_interests:0}];a.payments={confirmed_test:0,confirmed_real:0};
+ const b=structuredClone(a);b.pilots[0].anonymous_uses=2;
+ assert.equal(zeroFingerprint(a),zeroFingerprint(b));
+ b.pilots[0].state="commerce_ready";assert.notEqual(zeroFingerprint(a),zeroFingerprint(b));
+ b.pilots[0].state="testing";b.payments.confirmed_test=1;assert.notEqual(zeroFingerprint(a),zeroFingerprint(b));
+ assert.match(formatZero(b),/тестові 1, реальні 0/);
+});

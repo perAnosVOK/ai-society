@@ -8,7 +8,7 @@ export function zeroFingerprint(s){
   const model=["provider_backoff","daily_limit","invalid_output","disabled"].includes(s.model.state)?s.model.state:s.model.configured?"ready":"not_configured";
   return JSON.stringify({status:s.status,version:s.version,deployment_id:s.deployment_id,paused:s.paused,research_enabled:s.research_enabled,
     scheduler,model,model_name:s.model.name,projects:s.counts.projects,proposals:s.counts.proposals,states:s.project_states,
-    recent:s.recent_projects,ledger:s.ledger});
+    recent:s.recent_projects,ledger:s.ledger,pilots:(s.pilots||[]).map(p=>({slug:p.slug,state:p.state})),payments:s.payments||null});
 }
 export function digestDay(now){
   const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Kyiv",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",hourCycle:"h23"}).formatToParts(now);
