@@ -85,3 +85,5 @@ test("live product/checkout link checks, public URLs in Telegram, and explicit s
  const wrong=await readZero({AI_ZERO:{snapshot:async()=>s}},async()=>new Response("wrong page"));
  assert.equal(wrong.pilots[0].checkout_check.state,"unexpected_content");
 });
+
+test("promotion pages and legal payment block in owner report",async()=>{const {formatZero}=await import("../src/zero-status.js");const s=fixture();s.pilots=[{slug:"csv-inspector",state:"testing",sale_mode:"payment_blocked",public_url:"https://ai-zero.vitaliy-sopruk.workers.dev/products/csv-inspector",guide_url:"https://ai-zero.vitaliy-sopruk.workers.dev/guides/csv-inspector",anonymous_uses:0,price_interests:0}];s.promotion={sitemap:"https://ai-zero.vitaliy-sopruk.workers.dev/sitemap.xml",indexnow:{last_result:"pending_verification",last_http:202},sources:[{slug:"csv-inspector",source:"ai-society",sessions:1,uses:0,interests:0}]};const msg=formatZero(s);assert.match(msg,/реальна оплата не активована/);assert.match(msg,/IndexNow/);assert.match(msg,/HTTP 202/);assert.match(msg,/AI Society: сесій 1/);assert.match(msg,/guides\/csv-inspector/);});

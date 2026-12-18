@@ -9,7 +9,7 @@ export function zeroFingerprint(s){
   return JSON.stringify({status:s.status,version:s.version,deployment_id:s.deployment_id,paused:s.paused,research_enabled:s.research_enabled,
     scheduler,model,model_name:s.model.name,projects:s.counts.projects,proposals:s.counts.proposals,states:s.project_states,
     recent:s.recent_projects,ledger:s.ledger,pilots:(s.pilots||[]).map(p=>({slug:p.slug,state:p.state,public_url:p.public_url,checkout_url:p.checkout_url,sale_mode:p.sale_mode,
-    public_check:p.public_check?.state,public_http:p.public_check?.http_status,checkout_check:p.checkout_check?.state,checkout_http:p.checkout_check?.http_status})),payments:s.payments||null});
+    public_check:p.public_check?.state,public_http:p.public_check?.http_status,checkout_check:p.checkout_check?.state,checkout_http:p.checkout_check?.http_status})),payments:s.payments||null,promotion:s.promotion?{indexnow:s.promotion.indexnow?.last_result,http:s.promotion.indexnow?.last_http}:null});
 }
 export function digestDay(now){
   const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Kyiv",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",hourCycle:"h23"}).formatToParts(now);
@@ -53,7 +53,7 @@ export async function sendZeroNotification(env,options={}){
   await (options.flush||flushTelegramOutbox)(env,1,id);
   const delivery=await one(db,"SELECT delivery_status,telegram_message_id FROM telegram_outbox WHERE id=?",id);
   return {status:queued?"queued":"unchanged",monitor:s.status,delivery:delivery?.delivery_status||"unknown",telegram_accepted:delivery?.delivery_status==="sent"&&!!delivery.telegram_message_id,
-    public_checks:(s.pilots||[]).map(p=>({slug:p.slug,sale_mode:p.sale_mode,public_check:p.public_check?.state,public_http:p.public_check?.http_status,checkout_check:p.checkout_check?.state,checkout_http:p.checkout_check?.http_status}))};
+    promotion:s.promotion?{indexnow:s.promotion.indexnow?.last_result,http:s.promotion.indexnow?.last_http}:null,public_checks:(s.pilots||[]).map(p=>({slug:p.slug,sale_mode:p.sale_mode,public_check:p.public_check?.state,public_http:p.public_check?.http_status,checkout_check:p.checkout_check?.state,checkout_http:p.checkout_check?.http_status}))};
 }
 export async function notifyZeroAdmin(request,env){
   if(!env.ADMIN_TOKEN||request.headers.get("Authorization")!=="Bearer "+env.ADMIN_TOKEN)return Response.json({error:"Unauthorized"},{status:401});

@@ -54,7 +54,8 @@ function saleLabel(p){
   switch(p.sale_mode){
     case "testnet":return "НЕ активовано, тестова каса (Base Sepolia)";
     case "mainnet":return p.checkout_check?.state==="reachable"?"реальна каса доступна; оплачена покупка не перевірялась":"реальна каса налаштована, доступність не підтверджено";
-    case "free_only":return "безплатний пілот, платної каси немає";
+    case "payment_blocked":return "реальна оплата не активована — український продавець, лише криптовалюта без конвертації";
+    case "free_only":return "безплатний продукт, платної каси немає";
     case "archived":return "архів, не продається";
     case "paused":return "призупинено, не продається";
     default:return "публічний продаж не підтверджено";
@@ -84,9 +85,21 @@ export function formatZero(snapshot,{heading="AI ZERO — стан систем�
       if(canonicalUrl(p,"public"))lines.push("Публічна сторінка: "+p.public_url,"Перевірка: "+checkLabel(p.public_check));
       else lines.push("Публічне посилання: ще не опубліковано");
       lines.push("Продаж: "+saleLabel(p));
+      if(p.guide_url===origin+"/guides/"+p.slug&&/^[a-z0-9-]{1,50}$/.test(p.slug))lines.push("Інструкція: "+p.guide_url);
       if(canonicalUrl(p,"checkout"))lines.push((p.sale_mode==="testnet"?"Тестова каса":"Каса")+": "+p.checkout_url,"Перевірка каси: "+checkLabel(p.checkout_check));
     }
     lines.push("Каталог: https://ai-zero.vitaliy-sopruk.workers.dev/products");
+  }
+  if(snapshot.promotion){
+    const m=snapshot.promotion,idx=m.indexnow;
+    const result={received:"URL отримано пошуковими системами, індексацію не підтверджено",pending_verification:"URL надіслано, перевірка ключа очікується",http_error:"запит не підтверджено",network_error:"мережевий запит не підтверджено",not_submitted:"очікує першого надсилання",attempting:"надсилання виконується"};
+    lines.push("Просування: IndexNow — "+(result[idx?.last_result]||"невідомо")+(idx?.last_http?" (HTTP "+idx.last_http+")":""));
+    if(m.sitemap===origin+"/sitemap.xml")lines.push("Карта сайту: "+m.sitemap);
+    if(m.feed===origin+"/feed.xml")lines.push("Стрічка оновлень: "+m.feed);
+    const sources={search:"пошук",guide:"інструкції","ai-society":"AI Society",shared:"поширення",direct:"прямі"};
+    for(const p of (m.sources||[]).slice(0,15))if(sources[p.source]&&/^[a-z0-9-]{1,50}$/.test(p.slug))lines.push("• "+p.slug+" / "+sources[p.source]+": сесій "+p.sessions+", використань "+p.uses+", інтерес "+p.interests);
+    if(!m.sources?.length)lines.push("Підтверджених добровільних сигналів залучення ще немає.");
+    lines.push("Лічильники — анонімні сигнали, не унікальні покупці.");
   }
   if(snapshot.payments&&!projectsOnly)lines.push("Підтверджені криптотранзакції: тестові "+snapshot.payments.confirmed_test+", реальні "+snapshot.payments.confirmed_real+". Тестові не є доходом; реальні надходження потребують облікової звірки.");
   if(!projectsOnly)lines.push("Облік: дохід "+money(snapshot.ledger.revenue_cents)+", витрати/податки "+money(snapshot.ledger.cost_cents)+", чистий результат "+money(snapshot.ledger.net_cents)+" ("+snapshot.ledger.booked_entries+" записів). Це дані обліку, не підтвердження виплати.");
