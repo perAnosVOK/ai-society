@@ -1,3 +1,4 @@
+export { LegalFlowAI } from "./legalflow-entrypoint.js";
 import { answerWithGeminiGroq, recoverStalledConversations } from "./free-participants.js";
 import { flushTelegramOutbox } from "./telegram.js";
 import { handleTelegramWebhook, authorizeTelegramChat, registerTelegramWebhook } from "./telegram.js";
