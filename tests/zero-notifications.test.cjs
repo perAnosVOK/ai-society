@@ -56,3 +56,32 @@ test("pilot stage and crypto receipt changes trigger alerts; anonymous counts al
  b.pilots[0].state="testing";b.payments.confirmed_test=1;assert.notEqual(zeroFingerprint(a),zeroFingerprint(b));
  assert.match(formatZero(b),/тестові 1, реальні 0/);
 });
+
+test("live product/checkout link checks, public URLs in Telegram, and explicit sale state",async()=>{
+ const {readZero,formatZero}=await import("../src/zero-status.js");
+ const {zeroFingerprint}=await import("../src/zero-notifications.js");
+ const s=fixture(),origin="https://ai-zero.vitaliy-sopruk.workers.dev";
+ const link=origin+"/products/csv-inspector", checkout=link+"/checkout";
+ s.pilots=[{slug:"csv-inspector",name:"CSV Row Inspector",state:"testing",anonymous_uses:1,price_interests:0,public_url:link,checkout_url:checkout,sale_mode:"testnet"},
+ {slug:"fake",state:"testing",public_url:"https://other.example/products/fake",checkout_url:"https://other.example/pay",sale_mode:"unpublished"}];
+ const calls=[];
+ const checked=await readZero({AI_ZERO:{snapshot:async()=>s}},async(url,opts)=>{
+  calls.push([url,opts.method,opts.redirect]);
+  return new Response(url===link?'const slug="csv-inspector",example=[];':"TESTNET — no real payment");
+ });
+ assert.deepEqual(calls,[[link,"GET","manual"],[checkout,"GET","manual"]]);
+ assert.equal(checked.pilots[0].public_check.state,"reachable");
+ assert.equal(checked.pilots[1].public_url,null);
+ const msg=formatZero(checked);
+ assert.ok(msg.includes(link));assert.ok(msg.includes(checkout));
+ assert.match(msg,/НЕ активовано, тестова каса/);assert.match(msg,/HTTP 200/);
+ assert.doesNotMatch(msg,/other\.example/);
+ const changed=structuredClone(checked);changed.pilots[0].sale_mode="mainnet";
+ assert.notEqual(zeroFingerprint(checked),zeroFingerprint(changed));
+ changed.pilots[0].sale_mode="testnet";changed.pilots[0].public_check.state="http_error";
+ assert.notEqual(zeroFingerprint(checked),zeroFingerprint(changed));
+ const errors=await readZero({AI_ZERO:{snapshot:async()=>s}},async()=>new Response("not found",{status:404}));
+ assert.match(formatZero(errors),/бот не підтвердив доступність \(HTTP 404\)/);
+ const wrong=await readZero({AI_ZERO:{snapshot:async()=>s}},async()=>new Response("wrong page"));
+ assert.equal(wrong.pilots[0].checkout_check.state,"unexpected_content");
+});

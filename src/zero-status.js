@@ -13,9 +13,52 @@ export async function isZeroOwner(db,chatId,userId){
   const row=await db.prepare("SELECT a.chat_id FROM telegram_authorized_chats a JOIN legalflow_notification_recipient n ON n.chat_id=a.chat_id WHERE n.singleton=1 AND a.chat_id=? AND a.telegram_user_id=? AND a.enabled=1").bind(chatId,userId).first();
   return !!row;
 }
-export async function readZero(env){
+const origin="https://ai-zero.vitaliy-sopruk.workers.dev";
+function canonicalUrl(p,kind){
+  if(!/^[a-z0-9-]{1,50}$/.test(p.slug||""))return null;
+  const expected=origin+"/products/"+p.slug+(kind==="checkout"?"/checkout":"");
+  return (kind==="checkout"?p.checkout_url:p.public_url)===expected?expected:null;
+}
+async function probe(url,marker,fetcher){
+  if(!url)return {state:"not_published"};
+  try{
+    const res=await fetcher(url,{method:"GET",redirect:"manual",signal:AbortSignal.timeout(8000)});
+    if(res.status!==200)return {state:"http_error",http_status:res.status};
+    const page=await res.text();
+    return {state:page.includes(marker)?"reachable":"unexpected_content",http_status:res.status};
+  }catch{return {state:"not_verified"};}
+}
+export async function readZero(env,fetcher=fetch){
   if(!env.AI_ZERO)return {status:"binding_unavailable"};
-  try{return await env.AI_ZERO.snapshot();}catch{return {status:"binding_unavailable"};}
+  try{
+    const s=await env.AI_ZERO.snapshot();
+    if(s.status!=="ok")return s;
+    const pilots=await Promise.all((s.pilots||[]).slice(0,10).map(async p=>{
+      const public_url=canonicalUrl(p,"public"),checkout_url=canonicalUrl(p,"checkout");
+      const [public_check,checkout_check]=await Promise.all([
+        probe(public_url,"const slug="+JSON.stringify(p.slug),fetcher),
+        probe(checkout_url,p.sale_mode==="testnet"?"TESTNET — no real payment":"One-time purchase. Merchant:",fetcher)
+      ]);
+      return {...p,public_url,checkout_url,public_check,checkout_check};
+    }));
+    return {...s,pilots};
+  }catch{return {status:"binding_unavailable"};}
+}
+function checkLabel(check){
+  if(check?.state==="reachable")return "відкривається (HTTP 200)";
+  if(check?.state==="http_error")return "бот не підтвердив доступність (HTTP "+check.http_status+")";
+  if(check?.state==="unexpected_content")return "бот не підтвердив потрібний вміст (HTTP 200)";
+  return "доступність не підтверджено";
+}
+function saleLabel(p){
+  switch(p.sale_mode){
+    case "testnet":return "НЕ активовано, тестова каса (Base Sepolia)";
+    case "mainnet":return p.checkout_check?.state==="reachable"?"реальна каса доступна; оплачена покупка не перевірялась":"реальна каса налаштована, доступність не підтверджено";
+    case "free_only":return "безплатний пілот, платної каси немає";
+    case "archived":return "архів, не продається";
+    case "paused":return "призупинено, не продається";
+    default:return "публічний продаж не підтверджено";
+  }
 }
 export function formatZero(snapshot,{heading="AI ZERO — стан системи",projectsOnly=false}={}){
   const lines=[heading];
@@ -29,11 +72,20 @@ export function formatZero(snapshot,{heading="AI ZERO — стан систем�
   for(const p of snapshot.project_states||[])lines.push("• "+label(p.status)+": "+p.n);
   if(snapshot.recent_projects?.length){
     lines.push("Останні проєкти:");
-    for(const p of snapshot.recent_projects)lines.push("• "+p.name+" — "+label(p.status));
+    for(const p of snapshot.recent_projects){
+      const pilot=(snapshot.pilots||[]).find(x=>p.id==="pilot-"+x.slug);
+      lines.push("• "+p.name+" — "+label(p.status)+(pilot?.public_url?" (посилання нижче)":"; публічне посилання ще не підтверджено"));
+    }
   }
   if(snapshot.pilots?.length){
     lines.push("Комерційні експерименти:");
-    for(const p of snapshot.pilots)lines.push("• "+p.slug+" — "+label(p.state)+"; анонімні використання: "+p.anonymous_uses+"; інтерес до ціни: "+p.price_interests);
+    for(const p of snapshot.pilots){
+      lines.push("• "+(p.name||p.slug)+" — "+label(p.state)+"; анонімні використання: "+p.anonymous_uses+"; інтерес до ціни: "+p.price_interests);
+      if(canonicalUrl(p,"public"))lines.push("Публічна сторінка: "+p.public_url,"Перевірка: "+checkLabel(p.public_check));
+      else lines.push("Публічне посилання: ще не опубліковано");
+      lines.push("Продаж: "+saleLabel(p));
+      if(canonicalUrl(p,"checkout"))lines.push((p.sale_mode==="testnet"?"Тестова каса":"Каса")+": "+p.checkout_url,"Перевірка каси: "+checkLabel(p.checkout_check));
+    }
     lines.push("Каталог: https://ai-zero.vitaliy-sopruk.workers.dev/products");
   }
   if(snapshot.payments&&!projectsOnly)lines.push("Підтверджені криптотранзакції: тестові "+snapshot.payments.confirmed_test+", реальні "+snapshot.payments.confirmed_real+". Тестові не є доходом; реальні надходження потребують облікової звірки.");
