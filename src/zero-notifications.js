@@ -9,7 +9,12 @@ export function zeroFingerprint(s){
   return JSON.stringify({status:s.status,version:s.version,deployment_id:s.deployment_id,paused:s.paused,research_enabled:s.research_enabled,
     scheduler,model,model_name:s.model.name,projects:s.counts.projects,proposals:s.counts.proposals,states:s.project_states,
     recent:s.recent_projects,ledger:s.ledger,pilots:(s.pilots||[]).map(p=>({slug:p.slug,state:p.state,public_url:p.public_url,checkout_url:p.checkout_url,sale_mode:p.sale_mode,
-    public_check:p.public_check?.state,public_http:p.public_check?.http_status,checkout_check:p.checkout_check?.state,checkout_http:p.checkout_check?.http_status})),payments:s.payments||null,promotion:s.promotion?{indexnow:s.promotion.indexnow?.last_result,http:s.promotion.indexnow?.last_http}:null});
+    public_check:p.public_check?.state,public_http:p.public_check?.http_status,internal_route_http:p.internal_route_http,checkout_check:p.checkout_check?.state,checkout_http:p.checkout_check?.http_status})),payments:s.payments||null,demand_policy:s.demand_policy||null,promotion:s.promotion?{indexnow:s.promotion.indexnow?.last_result,http:s.promotion.indexnow?.last_http}:null});
+}
+export function newDemandReady(previous,s){
+  if(s.status!=="ok")return [];
+  let old=[];try{old=JSON.parse(previous||"{}").pilots||[];}catch{}
+  return (s.pilots||[]).filter(p=>p.state==="commerce_ready"&&!old.some(x=>x.slug===p.slug&&x.state==="commerce_ready")).map(p=>p.slug);
 }
 export function digestDay(now){
   const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Kyiv",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",hourCycle:"h23"}).formatToParts(now);
@@ -39,7 +44,8 @@ export async function sendZeroNotification(env,options={}){
   let id=prev.last_outbox_id,queued=false;
   if(changed||due){
     const candidate="zero-notice:"+crypto.randomUUID();
-    const heading=prev.revision===0?"AI ZERO — автоматичні сповіщення активовано.":changed?"AI ZERO — виявлено зміни.":"AI ZERO — щоденний звіт.";
+    const ready=newDemandReady(prev.fingerprint,s);
+    const heading=ready.length?"AI ZERO — ПОПИТ ВИЯВЛЕНО. Потрібне рішення щодо комерціалізації.":prev.revision===0?"AI ZERO — автоматичні сповіщення активовано.":changed?"AI ZERO — виявлено зміни.":"AI ZERO — щоденний звіт.";
     const text=formatZero(s,{heading})+(prev.revision===0?"\nВідтепер надсилатиму значущі зміни та щоденний звіт. /zero — меню.":"");
     // Insert outbox and advance state atomically, only if the observed revision is still current.
     const batch=await db.batch([

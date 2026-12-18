@@ -1,5 +1,5 @@
 import {checkProviders} from "./legalflow-ai.js";
-const labels={testing:"публічний тест",commerce_ready:"поріг інтересу виконано — потрібна платіжна готовність",archived:"архів",ok:"працює",database_unavailable:"база недоступна",binding_unavailable:"зв'язок недоступний",completed:"виконано",partial:"частково виконано",failed:"помилка",running:"виконується",waiting:"очікує першого циклу",paused:"призупинено",paused_during_cycle:"призупинено під час циклу",stale:"немає нового циклу понад 2 години",stalled:"цикл не завершився вчасно",throttled:"обмежено частоту",proposal_saved:"ідею збережено",provider_backoff:"тимчасово зупинено через помилку провайдера",daily_limit:"добовий ліміт",invalid_output:"некоректна відповідь",waiting_for_evidence:"очікує даних",disabled:"вимкнено",not_attempted:"не викликався",not_recorded:"ще не зафіксовано",IDEA:"ідея, не перевірена",RESEARCH:"дослідження",BUILD:"розробка",TESTING:"тестування",ACTIVE:"активний",SCALING:"масштабування",OPTIMIZATION:"оптимізація",FOR_SALE:"на продаж",SUSPENDED:"призупинено",CLOSED:"закрито",ARCHIVED:"архів",SOLD:"продано"};
+const labels={testing:"безплатний продукт, збір попиту",commerce_ready:"поріг попиту виконано — потрібне рішення власника",archived:"архів",ok:"працює",database_unavailable:"база недоступна",binding_unavailable:"зв'язок недоступний",completed:"виконано",partial:"частково виконано",failed:"помилка",running:"виконується",waiting:"очікує першого циклу",paused:"призупинено",paused_during_cycle:"призупинено під час циклу",stale:"немає нового циклу понад 2 години",stalled:"цикл не завершився вчасно",throttled:"обмежено частоту",proposal_saved:"ідею збережено",provider_backoff:"тимчасово зупинено через помилку провайдера",daily_limit:"добовий ліміт",invalid_output:"некоректна відповідь",waiting_for_evidence:"очікує даних",disabled:"вимкнено",not_attempted:"не викликався",not_recorded:"ще не зафіксовано",IDEA:"ідея, не перевірена",RESEARCH:"дослідження",BUILD:"розробка",TESTING:"тестування",ACTIVE:"активний",SCALING:"масштабування",OPTIMIZATION:"оптимізація",FOR_SALE:"на продаж",SUSPENDED:"призупинено",CLOSED:"закрито",ARCHIVED:"архів",SOLD:"продано"};
 const label=x=>labels[x]||x||"невідомо";
 const money=x=>new Intl.NumberFormat("uk-UA",{style:"currency",currency:"USD"}).format((Number(x)||0)/100);
 const dt=x=>x?new Intl.DateTimeFormat("uk-UA",{timeZone:"Europe/Kyiv",dateStyle:"short",timeStyle:"short"}).format(new Date(x)):"ще немає";
@@ -55,7 +55,7 @@ function saleLabel(p){
     case "testnet":return "НЕ активовано, тестова каса (Base Sepolia)";
     case "mainnet":return p.checkout_check?.state==="reachable"?"реальна каса доступна; оплачена покупка не перевірялась":"реальна каса налаштована, доступність не підтверджено";
     case "payment_blocked":return "реальна оплата не активована — український продавець, лише криптовалюта без конвертації";
-    case "free_only":return "безплатний продукт, платної каси немає";
+    case "free_only":return "безплатний продукт; оплата вимкнена";
     case "archived":return "архів, не продається";
     case "paused":return "призупинено, не продається";
     default:return "публічний продаж не підтверджено";
@@ -79,16 +79,21 @@ export function formatZero(snapshot,{heading="AI ZERO — стан систем�
     }
   }
   if(snapshot.pilots?.length){
-    lines.push("Комерційні експерименти:");
+    lines.push("Безплатний каталог та сигнали попиту:");
     for(const p of snapshot.pilots){
       lines.push("• "+(p.name||p.slug)+" — "+label(p.state)+"; анонімні використання: "+p.anonymous_uses+"; інтерес до ціни: "+p.price_interests);
-      if(canonicalUrl(p,"public"))lines.push("Публічна сторінка: "+p.public_url,"Перевірка: "+checkLabel(p.public_check));
+      if(canonicalUrl(p,"public"))lines.push("Публічна сторінка: "+p.public_url,"Перевірка: "+checkLabel(p.public_check)+(p.public_check?.state!=="reachable"&&p.internal_route_http===200?"; внутрішній маршрут HTTP 200":""));
       else lines.push("Публічне посилання: ще не опубліковано");
       lines.push("Продаж: "+saleLabel(p));
+      if(p.state==="commerce_ready")lines.push("ПОПИТ: потрібно ваше рішення щодо комерціалізації та офіційні платіжні канали. Продукт лишається безплатним.");
       if(p.guide_url===origin+"/guides/"+p.slug&&/^[a-z0-9-]{1,50}$/.test(p.slug))lines.push("Інструкція: "+p.guide_url);
       if(canonicalUrl(p,"checkout"))lines.push((p.sale_mode==="testnet"?"Тестова каса":"Каса")+": "+p.checkout_url,"Перевірка каси: "+checkLabel(p.checkout_check));
     }
     lines.push("Каталог: https://ai-zero.vitaliy-sopruk.workers.dev/products");
+  }
+  if(snapshot.demand_policy?.owner_approval_required){
+    const t=snapshot.demand_policy.threshold;
+    lines.push("Оплата заблокована до вашого підтвердження. Поріг: "+t.minDays+" днів, "+t.minUses+" сеансів використання, "+t.minInterest+" сигналів інтересу (≥"+Math.round(t.minRatio*100)+"%); використання "+t.minActiveDays+" дні, інтерес "+t.minInterestDays+" дні. Це не підтверджені продажі.");
   }
   if(snapshot.promotion){
     const m=snapshot.promotion,idx=m.indexnow;
@@ -97,11 +102,12 @@ export function formatZero(snapshot,{heading="AI ZERO — стан систем�
     if(m.sitemap===origin+"/sitemap.xml")lines.push("Карта сайту: "+m.sitemap);
     if(m.feed===origin+"/feed.xml")lines.push("Стрічка оновлень: "+m.feed);
     const sources={search:"пошук",guide:"інструкції","ai-society":"AI Society",shared:"поширення",direct:"прямі"};
-    for(const p of (m.sources||[]).slice(0,15))if(sources[p.source]&&/^[a-z0-9-]{1,50}$/.test(p.slug))lines.push("• "+p.slug+" / "+sources[p.source]+": сесій "+p.sessions+", використань "+p.uses+", інтерес "+p.interests);
+    for(const p of (m.sources||[]).slice(0,5))if(sources[p.source]&&/^[a-z0-9-]{1,50}$/.test(p.slug))lines.push("• "+p.slug+" / "+sources[p.source]+": сесій "+p.sessions+", використань "+p.uses+", інтерес "+p.interests);
+    if(m.sources?.length>5)lines.push("Інші канали також враховано в загальних лічильниках.");
     if(!m.sources?.length)lines.push("Підтверджених добровільних сигналів залучення ще немає.");
     lines.push("Лічильники — анонімні сигнали, не унікальні покупці.");
   }
-  if(snapshot.payments&&!projectsOnly)lines.push("Підтверджені криптотранзакції: тестові "+snapshot.payments.confirmed_test+", реальні "+snapshot.payments.confirmed_real+". Тестові не є доходом; реальні надходження потребують облікової звірки.");
+  if(snapshot.payments&&!projectsOnly&&!snapshot.demand_policy?.owner_approval_required)lines.push("Підтверджені криптотранзакції: тестові "+snapshot.payments.confirmed_test+", реальні "+snapshot.payments.confirmed_real+". Тестові не є доходом; реальні надходження потребують облікової звірки.");
   if(!projectsOnly)lines.push("Облік: дохід "+money(snapshot.ledger.revenue_cents)+", витрати/податки "+money(snapshot.ledger.cost_cents)+", чистий результат "+money(snapshot.ledger.net_cents)+" ("+snapshot.ledger.booked_entries+" записів). Це дані обліку, не підтвердження виплати.");
   return lines.join("\n");
 }

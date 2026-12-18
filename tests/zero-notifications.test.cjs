@@ -87,3 +87,13 @@ test("live product/checkout link checks, public URLs in Telegram, and explicit s
 });
 
 test("promotion pages and legal payment block in owner report",async()=>{const {formatZero}=await import("../src/zero-status.js");const s=fixture();s.pilots=[{slug:"csv-inspector",state:"testing",sale_mode:"payment_blocked",public_url:"https://ai-zero.vitaliy-sopruk.workers.dev/products/csv-inspector",guide_url:"https://ai-zero.vitaliy-sopruk.workers.dev/guides/csv-inspector",anonymous_uses:0,price_interests:0}];s.promotion={sitemap:"https://ai-zero.vitaliy-sopruk.workers.dev/sitemap.xml",indexnow:{last_result:"pending_verification",last_http:202},sources:[{slug:"csv-inspector",source:"ai-society",sessions:1,uses:0,interests:0}]};const msg=formatZero(s);assert.match(msg,/реальна оплата не активована/);assert.match(msg,/IndexNow/);assert.match(msg,/HTTP 202/);assert.match(msg,/AI Society: сесій 1/);assert.match(msg,/guides\/csv-inspector/);});
+
+test("new demand state triggers a distinct one-time owner alert; free product remains accessible",async()=>{
+ const {zeroFingerprint,newDemandReady}=await import("../src/zero-notifications.js");
+ const {formatZero}=await import("../src/zero-status.js");const s=fixture();
+ s.pilots=[{slug:"calendar-difference",name:"Calendar Date Difference",state:"testing",sale_mode:"free_only",public_url:"https://ai-zero.vitaliy-sopruk.workers.dev/products/calendar-difference",internal_route_http:200,public_check:{state:"http_error",http_status:404},anonymous_uses:20,price_interests:3}];
+ s.demand_policy={owner_approval_required:true,threshold:{minDays:7,minUses:20,minInterest:3,minRatio:0.1,minActiveDays:3,minInterestDays:2}};
+ const prev=zeroFingerprint(s);s.pilots[0].state="commerce_ready";assert.deepEqual(newDemandReady(prev,s),["calendar-difference"]);
+ assert.deepEqual(newDemandReady(zeroFingerprint(s),s),[]);
+ const out=formatZero(s);assert.match(out,/офіційні платіжні канали/);assert.match(out,/Продукт лишається безплатним/);assert.match(out,/внутрішній маршрут HTTP 200/);assert.match(out,/Оплата заблокована/);
+});
