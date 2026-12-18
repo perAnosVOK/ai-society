@@ -30,9 +30,7 @@ export async function getLegalFlowAIText(env,job) {
   return "LegalFlow — внутрішні чернетки, лише для перевірки юристом. Не є консультацією.\n\n"+drafts.map(s=>
     (labels[s.provider]||s.provider)+": "+(s.text||s.status)).join("\n\n");
 }
-export async function integrationsStatus(request,env) {
-  const reply=(obj,status=200)=>Response.json(obj,{status});
-  if(!env.ADMIN_TOKEN||request.headers.get("Authorization")!=="Bearer "+env.ADMIN_TOKEN)return reply({error:"Unauthorized"},401);
+export async function collectIntegrationStatus(env) {
   let legalflow={status:"binding_unavailable"};
   try{if(env.LEGALFLOW)legalflow=await env.LEGALFLOW.health();}catch{}
   let telegram={status:"not_configured"};
@@ -50,5 +48,9 @@ export async function integrationsStatus(request,env) {
       }
     }catch{telegram={status:"unavailable"};}
   }
-  return reply({legalflow,telegram,providers:await checkProviders(env),gpt_generation_enabled:env.LEGALFLOW_ALLOW_PAID_AI==="true"});
+  return {legalflow,telegram,providers:await checkProviders(env),gpt_generation_enabled:env.LEGALFLOW_ALLOW_PAID_AI==="true"};
+}
+export async function integrationsStatus(request,env) {
+  if(!env.ADMIN_TOKEN||request.headers.get("Authorization")!=="Bearer "+env.ADMIN_TOKEN)return Response.json({error:"Unauthorized"},{status:401});
+  return Response.json(await collectIntegrationStatus(env));
 }

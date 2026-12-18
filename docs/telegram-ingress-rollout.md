@@ -27,3 +27,9 @@ authorized. No AI provider is called yet; questions remain queued in D1.
 
 The transport currently processes private text chats only. It does not register
 the webhook automatically, expose tokens, or claim to deliver model answers.
+
+## Automatic LegalFlow operational notifications
+
+After deployment, the CI job invokes the authenticated `POST /api/admin/legalflow/notify` endpoint. The existing five-minute cron additionally checks once per hour (UTC minute 0). The check compares deployed AI Society and LegalFlow version metadata, LegalFlow health, provider model listing availability and GPT generation configuration. An unchanged snapshot does not enqueue a duplicate. The check does not generate AI responses or include client documents, questions, credentials, or personal details.
+
+The recipient is pinned once in D1 from the sole enabled private authorized Telegram chat. If multiple chats exist, configure the Worker secret `LEGALFLOW_OWNER_CHAT_ID` to the exact previously authorized private chat before first selection. If the designated recipient is disabled, notifications stop; no automatic fallback or broadcast. Pending notifications are rechecked against authorization before sending. A successful Telegram API acknowledgement indicates acceptance, not that the user has read the message.

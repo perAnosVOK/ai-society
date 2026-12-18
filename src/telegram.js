@@ -21,12 +21,19 @@ async function sendTelegram(env, chatId, text) {
   return data.result?.message_id;
 }
 
-export async function flushTelegramOutbox(env, limit = 10) {
+export async function flushTelegramOutbox(env, limit = 10, onlyId = null) {
   if (!env.TELEGRAM_BOT_TOKEN) return;
-  const rows = await env.DB.prepare(
-    "SELECT id, chat_id, message_text FROM telegram_outbox WHERE delivery_status = 'pending' ORDER BY created_at, id LIMIT ?"
-  ).bind(limit).all();
+  const rows = onlyId
+    ? await env.DB.prepare("SELECT id, chat_id, message_text FROM telegram_outbox WHERE delivery_status='pending' AND id=?").bind(onlyId).all()
+    : await env.DB.prepare("SELECT id, chat_id, message_text FROM telegram_outbox WHERE delivery_status='pending' ORDER BY created_at,id LIMIT ?").bind(limit).all();
   for (const item of rows.results || []) {
+    if(item.id.startsWith("lf-notice:")) {
+      const authorized=await one(env.DB,"SELECT a.chat_id FROM telegram_authorized_chats a JOIN legalflow_notification_recipient n ON a.chat_id=n.chat_id WHERE n.singleton=1 AND a.chat_id=? AND a.telegram_user_id=a.chat_id AND a.enabled=1",item.chat_id);
+      if(!authorized) {
+        await run(env.DB,"UPDATE telegram_outbox SET delivery_status='failed',last_error='recipient not authorized' WHERE id=? AND delivery_status='pending'",item.id);
+        continue;
+      }
+    }
     // Claim first to avoid duplicate sends from concurrent webhook requests.
     const claim = await run(env.DB,
       "UPDATE telegram_outbox SET delivery_status = 'failed', attempts = attempts + 1 WHERE id = ? AND delivery_status = 'pending'",
