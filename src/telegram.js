@@ -1,3 +1,4 @@
+import { parseLegalFlowCommand, isLegalFlowPrefix, getLegalFlowResponse, getLegalFlowAIText } from "./legalflow-telegram.js";
 import { answerWithGeminiGroq } from "./free-participants.js";
 // Telegram transport for the AI council. No provider calls are made here.
 const reply = (body, status = 200) => new Response(JSON.stringify(body), {
@@ -71,6 +72,7 @@ export async function handleTelegramWebhook(request, env, ctx) {
   const body = typeof message?.text === "string" ? message.text.trim() : "";
   const db = env.DB;
   let newConversationId = null;
+  let legalflowJob = null;
   const updateId = String(update.update_id);
 
   const receipt = await run(db,
@@ -83,13 +85,30 @@ export async function handleTelegramWebhook(request, env, ctx) {
       if (body === "/start" || body.startsWith("/start@")) {
         await queueMessage(db, chatId,
           "AI Society: ваш Telegram chat ID: " + chatId +
-          "\nПередайте администратору только этот ID (не токен). После подтверждения доступа можно отправлять вопросы.");
+          "\nПередайте администратору только этот ID (не токен). После подтверждения доступа можно отправлять вопросы.\nLegalFlow: /legalflow");
       } else {
         const allowed = await one(db,
           "SELECT chat_id FROM telegram_authorized_chats WHERE chat_id = ? AND telegram_user_id = ? AND enabled = 1",
           chatId, userId);
         if (!allowed) {
           await queueMessage(db, chatId, "AI Society: доступ пока не разрешён. Отправьте /start для получения chat ID.");
+        } else if (parseLegalFlowCommand(body)==="/society") {
+          await run(db,"DELETE FROM telegram_legalflow_mode WHERE chat_id=?",chatId);
+          await queueMessage(db,chatId,"AI Society: звичайні питання знову передаються моделям.");
+        } else if (parseLegalFlowCommand(body)||isLegalFlowPrefix(body)||
+          await one(db,"SELECT chat_id FROM telegram_legalflow_mode WHERE chat_id=?",chatId)) {
+          await run(db,"INSERT OR IGNORE INTO telegram_legalflow_mode (chat_id) VALUES (?)",chatId);
+          const command=parseLegalFlowCommand(body);
+          // LegalFlow mode never passes ordinary text, photos or files to an AI provider.
+          if(!command) {
+            await queueMessage(db,chatId,"LegalFlow: не надсилайте документи або персональні дані. Скористайтесь /legalflow або /society.");
+          } else {
+            const response=await getLegalFlowResponse(env,chatId,updateId,command);
+            if(response.kind==="ai_status"||response.kind==="ai_draft") {
+              legalflowJob=response;
+              await queueMessage(db,chatId,"LegalFlow: перевіряю моделі. Зачекайте.");
+            } else await queueMessage(db,chatId,response.text||"LegalFlow: запит завершено.");
+          }
         } else if (body === "/status") {
           const recent = await one(db,
             "SELECT id, status FROM ai_conversations WHERE telegram_chat_id = ? ORDER BY created_at DESC LIMIT 1",
@@ -121,6 +140,16 @@ export async function handleTelegramWebhook(request, env, ctx) {
     return reply({ error: "Processing failed" }, 503);
   }
   ctx?.waitUntil?.(flushTelegramOutbox(env));
+  if (legalflowJob) ctx?.waitUntil?.((async()=>{
+    try {
+      const text=await getLegalFlowAIText(env,legalflowJob);
+      for(const chunk of text.match(/[\s\S]{1,3500}/g)||[])await queueMessage(db,chatId,chunk);
+      await flushTelegramOutbox(env);
+    } catch {
+      await queueMessage(db,chatId,"LegalFlow: перевірка моделей тимчасово не вдалася.");
+      await flushTelegramOutbox(env);
+    }
+  })());
   if (newConversationId) ctx?.waitUntil?.(answerWithGeminiGroq(env, newConversationId).then(() => flushTelegramOutbox(env)));
   return reply({ ok: true });
 }

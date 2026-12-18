@@ -1,3 +1,4 @@
+import { integrationsStatus } from "./legalflow-telegram.js";
 export { LegalFlowAI } from "./legalflow-entrypoint.js";
 import { answerWithGeminiGroq, recoverStalledConversations } from "./free-participants.js";
 import { flushTelegramOutbox } from "./telegram.js";
@@ -1630,6 +1631,7 @@ export default {
     }
 
     try {
+      if (path === "/api/admin/legalflow/status" && request.method === "GET") return integrationsStatus(request, env);
       if (path === "/api/admin/telegram/register-webhook" && request.method === "POST") return registerTelegramWebhook(request, env);
       if (path === "/api/telegram/webhook") return handleTelegramWebhook(request, env, ctx);
       if (path === "/api/admin/telegram/authorize" && request.method === "POST") return authorizeTelegramChat(request, env);

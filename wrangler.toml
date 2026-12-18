@@ -15,3 +15,8 @@ database_id = "1454d1bf-0aad-486b-b907-0b6a620213ae"
 
 [triggers]
 crons = ["0 */6 * * *", "*/5 * * * *"]
+
+[[services]]
+binding = "LEGALFLOW"
+service = "legalflow-api"
+entrypoint = "LegalFlowBot"

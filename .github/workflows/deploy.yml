@@ -112,3 +112,19 @@ jobs:
           BASE_URL: https://ai-society.vitaliy-sopruk.workers.dev
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
         run: node scripts/smoke-test.mjs
+
+      - name: Verify shared Telegram bot and LegalFlow provider availability
+        env:
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+        run: |
+          if [ -z "${ADMIN_TOKEN:-}" ]; then
+            echo "::warning::ADMIN_TOKEN not configured; use /lf_ai_status in the authorized Telegram chat."
+            exit 0
+          fi
+          node --input-type=module -e '
+            const r=await fetch("https://ai-society.vitaliy-sopruk.workers.dev/api/admin/legalflow/status",{headers:{Authorization:"Bearer "+process.env.ADMIN_TOKEN},signal:AbortSignal.timeout(45000)});
+            if(!r.ok){console.log("Integration verification HTTP "+r.status);process.exit(1);}
+            const d=await r.json();console.log(JSON.stringify(d,null,2));
+            if(d.legalflow?.status!=="ok")process.exit(1);
+            if(d.telegram?.status!=="connected")console.log("::warning::Telegram bot identity or webhook not verified.");
+          '

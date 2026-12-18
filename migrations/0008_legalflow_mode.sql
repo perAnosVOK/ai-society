@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS telegram_legalflow_mode (chat_id TEXT PRIMARY KEY, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
