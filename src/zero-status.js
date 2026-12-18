@@ -85,11 +85,11 @@ export function formatZero(snapshot,{heading="AI ZERO — стан систем�
       if(canonicalUrl(p,"public"))lines.push("Публічна сторінка: "+p.public_url,"Перевірка: "+checkLabel(p.public_check)+(p.public_check?.state!=="reachable"&&p.internal_route_http===200?"; внутрішній маршрут HTTP 200":""));
       else lines.push("Публічне посилання: ще не опубліковано");
       lines.push("Продаж: "+saleLabel(p));
-      if(p.state==="commerce_ready")lines.push("ПОПИТ: потрібно ваше рішення щодо комерціалізації та офіційні платіжні канали. Продукт лишається безплатним.");
-      if(p.guide_url===origin+"/guides/"+p.slug&&/^[a-z0-9-]{1,50}$/.test(p.slug))lines.push("Інструкція: "+p.guide_url);
+      if(snapshot.pilots.length<=5&&p.guide_url===origin+"/guides/"+p.slug&&/^[a-z0-9-]{1,50}$/.test(p.slug))lines.push("Інструкція: "+p.guide_url);
       if(canonicalUrl(p,"checkout"))lines.push((p.sale_mode==="testnet"?"Тестова каса":"Каса")+": "+p.checkout_url,"Перевірка каси: "+checkLabel(p.checkout_check));
     }
     lines.push("Каталог: https://ai-zero.vitaliy-sopruk.workers.dev/products");
+    if(snapshot.pilots.some(p=>p.state==="commerce_ready"))lines.push("ПОПИТ: потрібно ваше рішення щодо комерціалізації та офіційні платіжні канали. Продукт лишається безплатним.");
   }
   if(snapshot.demand_policy?.owner_approval_required){
     const t=snapshot.demand_policy.threshold;
