@@ -1,0 +1,7 @@
+# AI ZERO notifications — @ok_ai_society_bot
+
+The existing owner recipient pinned by the LegalFlow notification setup is reused. Only that authorized private chat can use `/zero`, `/zero_status`, `/zero_projects`, and `/zero_ai_status`. No extra bot token, administrator token, or provider key is copied into AI ZERO or exposed via public HTTP. The AI_ZERO named service binding calls the ZeroMonitor read-only entrypoint.
+
+The bot sends an initial update after deployment, then polls at UTC minute 10 each hour. Significant project counts/status/recent names, deployment, service health, scheduler health, model state, pause state and aggregate booked ledger changes enqueue a notice. Routine count-only cycles do not generate an hourly notice; the daily report is sent at the first poll at or after 09:00 Europe/Kyiv. A durable revision/fingerprint and outbox deduplicate concurrent checks; Telegram acknowledgement confirms acceptance, not reading. Authorization is checked again before sending a notice.
+
+AI ZERO continues to use its own Workers AI adapter and persistent six-reservation daily cap. The `/zero_ai_status` command lists existing shared AI Society providers without generation. This does not enable them as AI ZERO inference providers or change the approved spending rules. No financial transfers, sales, purchases, or private customer information are transmitted. Booked financial aggregates are not proof of settlement. The current project proposals are unvalidated ideas.

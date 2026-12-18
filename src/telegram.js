@@ -1,3 +1,4 @@
+import { parseZeroCommand, isZeroOwner, zeroCommandText } from "./zero-status.js";
 import { parseLegalFlowCommand, isLegalFlowPrefix, getLegalFlowResponse, getLegalFlowAIText } from "./legalflow-telegram.js";
 import { answerWithGeminiGroq } from "./free-participants.js";
 // Telegram transport for the AI council. No provider calls are made here.
@@ -27,7 +28,7 @@ export async function flushTelegramOutbox(env, limit = 10, onlyId = null) {
     ? await env.DB.prepare("SELECT id, chat_id, message_text FROM telegram_outbox WHERE delivery_status='pending' AND id=?").bind(onlyId).all()
     : await env.DB.prepare("SELECT id, chat_id, message_text FROM telegram_outbox WHERE delivery_status='pending' ORDER BY created_at,id LIMIT ?").bind(limit).all();
   for (const item of rows.results || []) {
-    if(item.id.startsWith("lf-notice:")) {
+    if(item.id.startsWith("lf-notice:")||item.id.startsWith("zero-notice:")) {
       const authorized=await one(env.DB,"SELECT a.chat_id FROM telegram_authorized_chats a JOIN legalflow_notification_recipient n ON a.chat_id=n.chat_id WHERE n.singleton=1 AND a.chat_id=? AND a.telegram_user_id=a.chat_id AND a.enabled=1",item.chat_id);
       if(!authorized) {
         await run(env.DB,"UPDATE telegram_outbox SET delivery_status='failed',last_error='recipient not authorized' WHERE id=? AND delivery_status='pending'",item.id);
@@ -80,6 +81,7 @@ export async function handleTelegramWebhook(request, env, ctx) {
   const db = env.DB;
   let newConversationId = null;
   let legalflowJob = null;
+  let zeroJob = null;
   const updateId = String(update.update_id);
 
   const receipt = await run(db,
@@ -99,6 +101,12 @@ export async function handleTelegramWebhook(request, env, ctx) {
           chatId, userId);
         if (!allowed) {
           await queueMessage(db, chatId, "AI Society: доступ пока не разрешён. Отправьте /start для получения chat ID.");
+        } else if (parseZeroCommand(body)) {
+          if(!await isZeroOwner(db,chatId,userId))await queueMessage(db,chatId,"AI ZERO: доступ лише для власника.");
+          else {
+            zeroJob=parseZeroCommand(body);
+            await queueMessage(db,chatId,"AI ZERO: отримую інформацію.");
+          }
         } else if (parseLegalFlowCommand(body)==="/society") {
           await run(db,"DELETE FROM telegram_legalflow_mode WHERE chat_id=?",chatId);
           await queueMessage(db,chatId,"AI Society: звичайні питання знову передаються моделям.");
@@ -147,6 +155,16 @@ export async function handleTelegramWebhook(request, env, ctx) {
     return reply({ error: "Processing failed" }, 503);
   }
   ctx?.waitUntil?.(flushTelegramOutbox(env));
+  if(zeroJob)ctx?.waitUntil?.((async()=>{
+    try{
+      const text=await zeroCommandText(env,zeroJob);
+      for(const chunk of text.match(/[\s\S]{1,3500}/g)||[])await queueMessage(db,chatId,chunk);
+      await flushTelegramOutbox(env);
+    }catch{
+      await queueMessage(db,chatId,"AI ZERO: інформація тимчасово недоступна.");
+      await flushTelegramOutbox(env);
+    }
+  })());
   if (legalflowJob) ctx?.waitUntil?.((async()=>{
     try {
       const text=await getLegalFlowAIText(env,legalflowJob);

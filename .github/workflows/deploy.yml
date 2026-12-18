@@ -143,3 +143,19 @@ jobs:
             const d=await r.json();console.log(JSON.stringify(d));
             if(!d.telegram_accepted)console.log("::warning::Telegram delivery not yet confirmed: "+d.status);
           '
+
+      - name: Notify owner of AI ZERO through existing Telegram bot
+        env:
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+        run: |
+          if [ -z "${ADMIN_TOKEN:-}" ]; then
+            echo "::warning::ADMIN_TOKEN unavailable; hourly checks remain scheduled."
+            exit 0
+          fi
+          node --input-type=module -e '
+            const r=await fetch("https://ai-society.vitaliy-sopruk.workers.dev/api/admin/zero/notify",{method:"POST",headers:{Authorization:"Bearer "+process.env.ADMIN_TOKEN},signal:AbortSignal.timeout(50000)});
+            if(!r.ok){console.log("AI ZERO notification HTTP "+r.status);process.exit(1);}
+            const d=await r.json();console.log(JSON.stringify(d));
+            if(d.monitor!=="ok")process.exit(1);
+            if(!d.telegram_accepted)console.log("::warning::AI ZERO Telegram delivery not yet confirmed.");
+          '

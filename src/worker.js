@@ -1,3 +1,4 @@
+import { sendZeroNotification, notifyZeroAdmin } from "./zero-notifications.js";
 import { sendLegalFlowNotification, notifyLegalFlowAdmin } from "./legalflow-notifications.js";
 import { integrationsStatus } from "./legalflow-telegram.js";
 export { LegalFlowAI } from "./legalflow-entrypoint.js";
@@ -1618,6 +1619,10 @@ export default {
     if (controller.cron === "*/5 * * * *") {
       ctx.waitUntil(recoverStalledConversations(env).then(() => flushTelegramOutbox(env)));
       // Check hourly without generation or an additional cron trigger.
+      // Poll AI ZERO 10 minutes after its hourly scheduled cycle starts.
+      if(new Date(controller.scheduledTime).getUTCMinutes()===10){
+        ctx.waitUntil(sendZeroNotification(env).catch(()=>console.error("AI ZERO notification check failed")));
+      }
       if(new Date(controller.scheduledTime).getUTCMinutes()===0) {
         ctx.waitUntil(sendLegalFlowNotification(env).catch(()=>console.error("LegalFlow notification check failed")));
       }
@@ -1636,6 +1641,7 @@ export default {
     }
 
     try {
+      if (path === "/api/admin/zero/notify" && request.method === "POST") return notifyZeroAdmin(request, env);
       if (path === "/api/admin/legalflow/notify" && request.method === "POST") return notifyLegalFlowAdmin(request, env);
       if (path === "/api/admin/legalflow/status" && request.method === "GET") return integrationsStatus(request, env);
       if (path === "/api/admin/telegram/register-webhook" && request.method === "POST") return registerTelegramWebhook(request, env);

@@ -8,7 +8,7 @@ export function selectInitialRecipient(configured, rows) {
   if(configured) return valid.find(r=>r.chat_id===configured)?.chat_id||null;
   return valid.length===1?valid[0].chat_id:null;
 }
-async function recipient(env) {
+export async function getNotificationRecipient(env) {
   const db=env.DB;
   let saved=await one(db,"SELECT chat_id FROM legalflow_notification_recipient WHERE singleton=1");
   if(!saved) {
@@ -47,7 +47,7 @@ export function formatNotification(current,first) {
 }
 export async function sendLegalFlowNotification(env,options={}) {
   if(!env.DB)return {status:"database_unavailable"};
-  const target=await recipient(env);
+  const target=await getNotificationRecipient(env);
   if(target.status!=="ok")return target;
   const status=await (options.collect||collectIntegrationStatus)(env);
   if(status.telegram?.status!=="connected"||status.telegram?.expected_bot!==true)return {status:"telegram_not_verified"};
